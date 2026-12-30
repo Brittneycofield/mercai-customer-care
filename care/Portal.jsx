@@ -1,6 +1,6 @@
 "use client"
 import React, {useEffect, useRef, useState} from 'react'
-import {Store, Search, Package, PackageX, Headset, Moon, Sun, Plus, LogIn, ChevronDown, Mic, MessagesSquare, X, CreditCard, MessageCircle, Send, Paperclip, Volume2, Truck, Star, FileText, Sparkles, Check, Inbox, RefreshCcw, ShoppingBag} from 'lucide-react'
+import {Store, Search, Package, PackageX, Headset, Moon, Sun, Plus, ChevronDown, Mic, MessagesSquare, X, CreditCard, MessageCircle, Send, Paperclip, Volume2, Truck, Star, FileText, Sparkles, Check, Inbox, RefreshCcw, ShoppingBag} from 'lucide-react'
 import {analyze} from './engine.mjs'
 import './portal.css'
 
@@ -25,7 +25,7 @@ function faqs(shop) {
     ['What if my package says delivered but is missing?', 'Check the delivery location, mailbox and any drop-off photo. If the package is still missing, select Report a problem and choose Missing package. Include the delivery date so the team can investigate.'],
     ['How do I get help with a refund?', 'Select Payments & refunds, then Refund request. Link your order and tell us what went wrong. Use My requests to see replies. Never include a full card number or security code.'],
     ['What if I received a damaged item?', 'Choose Report a problem, then Damaged item. Attach a clear photo and describe the damage. Keep the item and packaging while the team reviews your request.'],
-    ['Where can I find my support conversations?', 'Sign in to the account you used when you opened your request. Select My requests to view the conversation and send another message. Guest chats stay in this tab.']
+    ['Where can I find my support conversations?', 'Choose My requests to read replies and send another message. Guest requests are available in the same browser for up to 30 days. Clearing cookies removes access. Chat with MercAI stays in this tab unless you submit a request.']
   ].map(([title,body])=>({title,body}))
 }
 
@@ -108,11 +108,7 @@ export default function Portal({data,act,openDesk,toggleTheme,dark,toast}){
   const ticket=tickets.find(t=>t.id===tid)
   const thread=page==='ticket'?(ticket?.messages||[]).filter(m=>m.kind!=='note'):local
   const isChat=page==='chat', isThread=isChat||page==='ticket'
-  const resume= ['orders','requests','create'].includes(page)?page:isChat?'chat':''
-  const preset=Object.values(issues).flat().includes(subject)?subject:''
-  const signIn='/signin-with-chatgpt?return_to='+encodeURIComponent('/care?tenant='+encodeURIComponent(tenant.id)+(resume?'&resume='+resume:'')+(preset?'&issue='+encodeURIComponent(preset):''))
   useEffect(()=>{
-    if(!me)return
     const url=new URL(window.location.href)
     const pending=url.searchParams.get('resume'), category=url.searchParams.get('issue')
     if(!['orders','requests','create','chat'].includes(pending))return
@@ -193,12 +189,11 @@ export default function Portal({data,act,openDesk,toggleTheme,dark,toast}){
     catch(err){setError(err?.message||'Your update could not be saved.')}
     finally{sending.current=false;setBusy(false)}
   }
-  const login=<a className="cpBtn cpPrimary" href={signIn} target="_top"><LogIn size={17}/>Sign in with ChatGPT</a>
-  const guestOrders=shop&&<a className="cpBtn" href="/#orders"><Package size={17}/>Guest orders</a>
   const language=<label className="cpLang"><select aria-label="Conversation language" value={lang} onChange={e=>setLang(e.target.value)}>
     <option value="auto">Auto</option><option value="en">English</option><option value="es">Español</option><option value="fr">Français</option>
   </select></label>
   const composer=<form className="cpCompose cpStack" onSubmit={submit}>
+    {!me&&page==='create'&&<small>Check My requests in this browser for replies. Clearing cookies removes access to guest requests.</small>}
     {page==='create'&&<label>Subject<input required maxLength={90} value={subject} onChange={e=>setSubject(e.target.value)} placeholder="What do you need help with?"/></label>}
     {me&&page!=='ticket'&&orders.length>0&&<label>Order (optional)<select value={order} onChange={e=>setOrder(e.target.value)}><option value="">No order selected</option>
       {orders.map(o=><option key={o.id} value={o.id}>#{o.number} · {o.items}</option>)}</select></label>}
@@ -222,7 +217,7 @@ export default function Portal({data,act,openDesk,toggleTheme,dark,toast}){
       </div>
       <div className="cpRow cpNavTools">
         <button className="cpIcon" aria-label={dark?'Light mode':'Dark mode'} onClick={toggleTheme}>{dark?<Sun size={19}/>:<Moon size={19}/>}</button>
-        {me?<button className="cpAvatar" title={me.name} onClick={()=>show('requests')}>{(me.name||me.email||'M').slice(0,1).toUpperCase()}</button>:<a className="cpBtn" href={signIn} target="_top">Sign in</a>}
+        {me?<button className="cpAvatar" title={me.name} onClick={()=>show('requests')}>{(me.name||me.email||'M').slice(0,1).toUpperCase()}</button>:<button className="cpBtn cpPrimary" onClick={()=>show('chat')}><MessageCircle size={16}/>Chat now</button>}
       </div>
     </div></div>
     <div className="cpWrap cpBody">
@@ -264,10 +259,10 @@ export default function Portal({data,act,openDesk,toggleTheme,dark,toast}){
       {issues[page]?<div className="cpSpace cpStack"><p>Choose the issue that best describes what happened.</p>
         {issues[page].map(topic=><button className="cpBtn" key={topic} onClick={()=>show('create',topic)}>{topic}</button>)}
         <button className="cpText" onClick={()=>show('create')}>Something else</button></div>:
-      !me&&!isChat?<div className="cpSpace cpStack">
-        <p>Sign in to {page==='orders'?'track your purchases':page==='requests'?'see your support conversations':'send a request to a support agent'}.</p>
-        {login}{guestOrders}
-        <button className="cpText" onClick={()=>show('chat')}><Sparkles size={17}/>Chat with MercAI as a guest</button>
+      page==='orders'&&!me?<div className="cpSpace cpStack">
+        <p>{shop?'Track a guest purchase in the same browser you used at checkout. Orders are available for 30 days.':'For help tracking a purchase, send the support team a request.'}</p>
+        {shop&&<a className="cpBtn cpPrimary" href="/#orders"><Package size={17}/>Track a guest order</a>}
+        <button className="cpBtn" onClick={()=>show('create','Order tracking')}>Ask about an order</button>
       </div>:page==='orders'?<div className="cpSpace cpStack">
         {!orders.length&&<p>There are no orders linked to this account.</p>}
         {orders.map(o=><div className="cpRecord" key={o.id}><div className="cpRow cpBetween"><b>Order #{o.number}</b><small>{dateLabel(o.created)}</small></div>
@@ -276,15 +271,16 @@ export default function Portal({data,act,openDesk,toggleTheme,dark,toast}){
         </div>)}
         <button className="cpBtn" onClick={()=>show('create')}>New request</button>
       </div>:page==='requests'?<div className="cpSpace cpStack">
+        {!me&&<small>Guest requests are available in this browser for up to 30 days. Clearing cookies removes access.</small>}
         {!tickets.length&&<p>No requests yet. Your conversations with support will appear here.</p>}
         {tickets.map(t=><button className="cpRecord" key={t.id} onClick={()=>openTicket(t.id)}>
           <div className="cpRow cpBetween"><b>{t.subject}</b><strong>{t.status}</strong></div><small>{t.id} · {dateLabel(t.updated)}</small></button>)}
         <button className="cpBtn" onClick={()=>show('create')}><Plus size={17}/>New request</button>
-      </div>:isThread?<>{page==='ticket'&&!ticket?<div className="cpSpace"><p>Refreshing conversation…</p><button className="cpText" onClick={()=>show('requests')}>My requests</button></div>:<>
+      </div>:isThread?<>{page==='ticket'&&!ticket?<div className="cpSpace"><p>This conversation is unavailable. Check My requests in the browser you used to submit it.</p><button className="cpText" onClick={()=>show('requests')}>My requests</button></div>:<>
         {ticket&&!isChat&&<div className="cpTopic"><b>{ticket.subject}</b><small>{ticket.id} · {ticket.status}</small></div>}
         <div className="cpThread" role="log" ref={conversation}>
           {isChat&&<div className="cpBubble"><strong>MercAI · Automated assistant</strong><p>What can I help you with today?</p>
-            <small>{me?'Sending a message opens a support conversation in My requests.':'Guest chat stays in this tab. Sign in to contact an agent or view your orders.'}</small></div>}
+            <small>{me?'Sending a message opens a support conversation in My requests.':'Guest chat stays in this tab. Choose Contact an agent to submit a request to the team.'}</small></div>}
           {thread.map((m,i)=><div className={'cpBubble'+(m.kind==='customer'?' cpMine':'')} key={i}>
             <div className="cpRow cpBetween"><strong>{m.kind==='customer'?'You':m.kind==='bot'?'MercAI':m.name||'Agent'}</strong>
             <button aria-label="Read message aloud" onClick={()=>play(m.text)}><Volume2 size={16}/></button></div>
@@ -294,7 +290,7 @@ export default function Portal({data,act,openDesk,toggleTheme,dark,toast}){
         </div>
         {!isChat&&['Resolved','Closed'].includes(ticket.status)?<div className="cpRating">{ticket.rating?<span><Check size={18}/> You rated this conversation {ticket.rating}/5</span>:<><b>How did we do?</b><div>{[1,2,3,4,5].map(n=><button key={n} disabled={busy} aria-label={n+' out of 5'} onClick={()=>resolveOrRate(n)}><Star size={23}/></button>)}</div></>}
           <button className="cpText" onClick={()=>show('create')}>New request</button></div>:
-          <><div className="cpHandoff">{isChat?<button className="cpText" onClick={()=>show('create','',order,draft)}><Headset size={17}/>Contact an agent</button>:<div className="cpRow cpBetween">{ticket.status==='Escalated'?<small>Agent requested</small>:<button className="cpText" disabled={busy} onClick={()=>submit(null,true)}><Headset size={17}/>Request an agent</button>}<button className="cpText" disabled={busy||!!draft||!!file} onClick={()=>resolveOrRate()}><Check size={17}/>Mark as solved</button></div>}</div>{composer}</>}
+          <><div className="cpHandoff">{isChat?<button className="cpText" onClick={()=>show('create','Support request',order,draft||(!me&&local.filter(m=>m.kind==='customer').at(-1)?.text)||'')}><Headset size={17}/>Contact an agent</button>:<div className="cpRow cpBetween">{ticket.status==='Escalated'?<small>Agent requested</small>:<button className="cpText" disabled={busy} onClick={()=>submit(null,true)}><Headset size={17}/>Request an agent</button>}<button className="cpText" disabled={busy||!!draft||!!file} onClick={()=>resolveOrRate()}><Check size={17}/>Mark as solved</button></div>}</div>{composer}</>}
       </>}</>:composer}
       {error&&<div role="alert" className="cpError">{error}</div>}
     </Panel>}

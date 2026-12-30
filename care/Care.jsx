@@ -31,7 +31,7 @@ export default function Care(){
   if(v==='demo'){ref.current=demoData();D(ref.current);return}
   const update=()=>read(t,v).catch(e=>E(e.message))
   update()
-  const id=setInterval(()=>{if(!document.hidden&&ref.current?.me&&!ref.current.locked)update()},13000)
+  const id=setInterval(()=>{if(!document.hidden&&(ref.current?.me||ref.current?.tickets?.length)&&!ref.current.locked)update()},13000)
   return ()=>clearInterval(id)
  },[])
  async function act(input,silent=false){
@@ -62,9 +62,9 @@ export default function Care(){
  if(!data||data.locked||desk&&(!data.me||data.me.role==='Customer')){
   const lock=data?.locked
   return <div className="ccdesk"><div className="ccLoad"><Mark/><h2>{lock?'Unlock your workspace':error?'Customer Care is unavailable':'Agent workspace'}</h2>
-  <p>{lock?'Use your six-digit authenticator code.':error||'Sign in with an authorized team account to access live conversations.'}</p>
-  {lock?<form className="row" onSubmit={e=>{e.preventDefault();safe({action:'unlock',code:e.target.elements.otp.value})}}><input name="otp" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" placeholder="Six-digit code" required/><button className="btn primary">Unlock</button></form>:error?<button className="btn" onClick={()=>location.reload()}>Retry</button>:<a className="btn primary" target="_top" href={'/signin-with-chatgpt?return_to='+encodeURIComponent(route(tenant,'desk'))}>Staff sign in</a>}
-  <a href={portal}>Customer portal</a><a href="/care?view=demo">Explore demo</a></div>{message&&feedback}</div>
+  <p>{lock?'Use your six-digit authenticator code.':error||'The live workspace is reserved for authorized marketplace staff. Customers can get help in the customer portal.'}</p>
+  {lock?<form className="row" onSubmit={e=>{e.preventDefault();safe({action:'unlock',code:e.target.elements.otp.value})}}><input name="otp" autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" placeholder="Six-digit code" required/><button className="btn primary">Unlock</button></form>:error?<button className="btn" onClick={()=>location.reload()}>Retry</button>:null}
+  <a className="btn primary" href={portal}>Customer portal</a><a href="/care?view=demo">Explore demo</a></div>{message&&feedback}</div>
  }
  return <>{!desk?<Portal {...{data,dark,toggleTheme,act,openDesk,toast}}/>:<Desk {...{data,dark,toggleTheme,demo,toast,portal}} act={safe}/>}{feedback}</>
 }

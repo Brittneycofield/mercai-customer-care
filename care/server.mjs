@@ -27,7 +27,8 @@ async function handle(req,env,user){
  const list=async(kind,filter='',args=[],limit=300)=>(await sql('select * from care where tenant=? and kind=? '+filter+' order by updated desc limit ?',tenant,kind,...args,limit).all()).results.map(unpack)
  const insert=(kind,id,owner,status,data,scope=tenant)=>sql('insert into care(tenant,kind,uid,owner,status,body,updated) values(?,?,?,?,?,?,?)',scope,kind,id,owner,status,JSON.stringify(data),now)
  const upsert=(kind,id,owner,status,data)=>sql('insert into care(tenant,kind,uid,owner,status,body,updated) values(?,?,?,?,?,?,?) on conflict(tenant,kind,uid) do update set status=excluded.status,body=excluded.body,owner=excluded.owner,rev=care.rev+1,updated=excluded.updated',tenant,kind,id,owner,status,JSON.stringify(data),now)
- const uid=user?.userId||'',email=(user?.email||'').toLowerCase(),name=text(user?.displayName||email,80)
+ const email=(user?.email||'').toLowerCase()
+ let uid=user?.userId||'',name=text(user?.displayName||email,80)
  const root=!!uid&&!!email&&email===String(env.MARKET_OWNER||'').toLowerCase()
  const space=tenant===home?{name:market,id:home}:await get('tenant',tenant)
  fail(space,'Workspace not found.',404)
@@ -59,20 +60,57 @@ async function handle(req,env,user){
  const staff=role!=='Customer',manager=root||role==='Supervisor'
  const me=uid?{name,email,role}:null
  const articles=(await list('article',"and status='Published'")).map(({title,body,id})=>({title,body,id})).concat(tenant===home?defaults:[])
- if(!uid&&req.method==='GET'&&!q.has('file'))return out({me,tenant:info,orders:[],tickets:[],articles})
- fail(uid,'Please sign in to continue.',401)
+ // Guest access is restricted to explicitly submitted support messages from this
+ // browser. It never supplies a marketplace identity, an order grant or a staff role.
+ const guest=!uid
+ let guestToken='',guestHeader={}
+ const guestLife=30*86400000
+ if(guest){
+  const token=req.headers.get('cookie')?.split(';').map(s=>s.trim()).find(s=>s.startsWith('__Host-care_guest='))?.split('=')[1]||''
+  const stamp=Number(token.split('.')[0])
+  if(/^\d{13}\.[a-f0-9]{64}$/.test(token)&&stamp<=now&&stamp>now-guestLife){
+   guestToken=token
+   uid='care-guest:'+await hash(tenant+':'+token)
+  }
+  if(req.method==='GET'){
+   fail(!q.has('file')||!!uid,'File unavailable.',401)
+   if(!uid||q.get('mode')==='desk')return out({me,tenant:info,orders:[],tickets:[],articles})
+  }
+ }
  let b={},file
  if(req.method==='POST'){
   fail(req.headers.get('origin')===url.origin,'Open Customer Care on this site to continue.')
   valid(Number(req.headers.get('content-length')||0)<4600000,'File is too large.')
   const mime=req.headers.get('content-type')||''
+  if(guest)fail(mime.startsWith('application/json')&&!q.has('file')&&q.get('mode')!=='desk','Guest requests only support text messages.')
   if(mime.startsWith('multipart/form-data')){
    const form=await req.formData();file=form.get('file');b=JSON.parse(String(form.get('data')))
   }else{valid(mime.startsWith('application/json'));const body=await req.text();valid(body.length<=30000);b=JSON.parse(body)}
   valid(b&&typeof b==='object'&&JSON.stringify(b).length<=30000)
+  if(guest){
+   fail(['create','message','solved','rate'].includes(b.action)&&!b.order&&!b.file&&!b.note,'Only guest support messages are available.')
+   if(b.action==='create'){
+    fail(b.human===true&&text(b.subject)&&text(b.text),'Use the guest request form.',401)
+    // Also limit new conversations per network when a trusted edge address is present.
+    const address=req.headers.get('cf-connecting-ip')
+    if(address){
+     const bucket=await hash(tenant+':'+Math.floor(now/600000)+':'+address)
+     const rate=await sql("insert into care(tenant,kind,uid,owner,status,body,updated) values(?,'intake',?,'','Rate','1',?) on conflict(tenant,kind,uid) do update set body=cast(body as integer)+1 where cast(body as integer)<20",tenant,bucket,now).run()
+     fail(rate.meta.changes===1,'Too many requests. Please try again later.',429)
+     await sql("delete from care where rowid in (select rowid from care where tenant=? and kind='intake' and updated<? limit 30)",tenant,now-600000).run()
+    }
+    if(!guestToken){
+     guestToken=now+'.'+(random()+random()).replaceAll('-','')
+     uid='care-guest:'+await hash(tenant+':'+guestToken)
+     guestHeader={'Set-Cookie':'__Host-care_guest='+guestToken+'; Max-Age=2592000; Path=/; HttpOnly; Secure; SameSite=Lax'}
+    }
+   }
+   fail(uid,'Open My requests in the original browser.',401)
+  }
   const recent=await sql("select count(*) as n from care where tenant=? and kind='audit' and owner=? and updated>?",tenant,uid,now-60000).first()
   fail(recent.n<(staff?100:24),'Too many updates. Try again in a minute.',429)
  }
+ if(guest)name='Guest '+uid.slice(-6).toUpperCase()
  const a=b.action,desk=q.get('mode')==='desk'
  const factor=staff?await get('factor',uid):null,enabled=factor?.status==='On'
  const cookieName='__Host-care_mfa_'+tenant+'='
@@ -99,7 +137,7 @@ async function handle(req,env,user){
  if(desk||q.has('file')||req.method==='POST')fail(unlocked,'Unlock your workspace to continue.')
  const elevated=staff&&desk
  const orderById=async(id,owner)=>{
-  if(!id||tenant!==home)return null
+  if(guest||!id||tenant!==home)return null
   const r=await sql("select * from records where kind='order' and id=? and owner=?",id,owner).first()
   return r?safeOrder(r):null
  }
@@ -112,7 +150,7 @@ async function handle(req,env,user){
    return new Response(obj.body,{headers:{'Content-Disposition':"attachment; filename*=UTF-8''"+encodeURIComponent(f.name),'Content-Type':'application/octet-stream','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
   }
   const tickets=await list('ticket',elevated?'':'and owner=?',elevated?[]:[uid],500)
-  const orders=tenant===home&&!elevated?(await sql("select * from records where kind='order' and owner=? order by created desc limit 200",uid).all()).results.map(safeOrder):[]
+  const orders=!guest&&tenant===home&&!elevated?(await sql("select * from records where kind='order' and owner=? order by created desc limit 200",uid).all()).results.map(safeOrder):[]
   for(const t of tickets){
    if(t.followup&&t.followup<=now&&t.status==='Waiting'&&t.channel==='Live chat'){
     const reminders={en:'Do you still need help? Reply here for support, or mark this request as solved.',es:'¿Aún necesitas ayuda? Responde aquí o marca esta solicitud como resuelta.',fr:'Avez-vous encore besoin d’aide ? Répondez ici ou indiquez que la demande est résolue.'}
@@ -166,10 +204,10 @@ async function handle(req,env,user){
   else{
    const agents=(await list('member')).filter(m=>['Agent','Supervisor'].includes(m.status)&&m.available)
    const assignee=agents.length?agents[now%agents.length].id:''
-   const obj={name,email,subject:redact(text(b.subject,140))||analysis.intent,priority:analysis.priority,channel:'Live chat',order,created:now,analysis,messages,human,assignee,duplicate:prior?.id}
+   const obj={name,email,guest,subject:redact(text(b.subject,140))||analysis.intent,priority:analysis.priority,channel:'Live chat',order,created:now,analysis,messages,human,assignee,duplicate:prior?.id}
    await db.batch([insert('ticket',key,uid,status,obj),log('New request',key)])
   }
-  return out({id:key})
+  return out({id:key},200,guestHeader)
  }
  if(a==='rate'||a==='solved'){
   const t=await ticket(id);fail(t.owner===uid)

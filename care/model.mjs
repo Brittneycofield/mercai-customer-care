@@ -9,7 +9,7 @@ export function state(t,now=Date.now()){
  return t.status
 }
 export const defaults=[
- {id:'tracking',title:'How can I track my order?',body:'Sign in to the account you used at checkout and choose Track order. When the seller adds shipment details, they appear with your order. For guest purchases, use Track order on the same browser you used at checkout.'},
+ {id:'tracking',title:'How can I track my order?',body:'Choose My orders to view shipping updates. For guest purchases, choose Track a guest order in the same browser you used at checkout. Guest orders are available for 30 days.'},
  {id:'returns',title:'How do I request a return?',body:'Brittney’s Marketplace offers free returns within 3 days of delivery. Open a support request for your order and include the reason for returning it. Keep your item and its packaging until the team confirms the next steps.'},
  {id:'delivery',title:'When will my order arrive?',body:'Estimated delivery is 1–2 weeks. If your estimated delivery window has passed, contact the team with your order number so we can look into it.'},
  {id:'damage',title:'What if my order arrived damaged?',body:'Keep the packaging and attach a clear photo of the damage to your request. Avoid including addresses or payment details in photos.'}

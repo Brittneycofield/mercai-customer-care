@@ -440,3 +440,86 @@ test('sensitive numbers are redacted, and overdue chats get a reminder in the po
  assert.equal(follow.status,'Escalated')
  assert.match(follow.messages.at(-1).text,/still need help/)
 })
+
+test('guest support is browser-bound and exposes only public replies',async t=>{
+  const {api,request,create,desk}=suite(t)
+  const otherId=await create()
+  const payload={action:'create',subject:'Return help',text:'Please help with a return.',human:true}
+  const start=async()=>{
+    const response=await request(null,payload)
+    assert(response.ok)
+    const header=response.headers.get('set-cookie')||''
+    assert.match(header,/^__Host-care_guest=[^;\s]{32,};/)
+    for(const attr of ['HttpOnly','Secure','Path=/','SameSite=Lax'])assert(header.includes(attr))
+    assert.doesNotMatch(header,/Domain=/i)
+    const {id}=await response.json()
+    assert(id)
+    return {id,cookie:header.split(';')[0]}
+  }
+  const {id,cookie}=await start(), second=await start()
+  assert.notEqual(cookie,second.cookie)
+  assert.notEqual(id,second.id)
+  assert.deepEqual((await api(null)).tickets,[])
+  const page=()=>api(null,undefined,'',200,{cookie})
+  const before=await page()
+  assert.equal(before.me,null)
+  assert.deepEqual(before.orders,[])
+  assert.deepEqual(before.tickets.map(x=>x.id),[id])
+  assert.deepEqual((await api(null,undefined,'',200,{cookie:second.cookie})).tickets.map(x=>x.id),[second.id])
+  assert.deepEqual((await api(customer,undefined,'',200,{cookie})).tickets.map(x=>x.id),[otherId])
+  await api(null,{action:'message',id,text:'It arrived today.'},'',200,{cookie})
+  assert((await desk()).tickets.find(x=>x.id===id).messages.some(m=>m.kind==='customer'&&m.text==='It arrived today.'))
+  await api(owner,{action:'message',id,note:true,text:'Internal details'},staff)
+  await api(owner,{action:'message',id,text:'Thanks for the update.'},staff)
+  const thread=(await page()).tickets[0]
+  assert.equal(thread.messages.at(-1).text,'Thanks for the update.')
+  assert(!thread.messages.some(m=>m.kind==='note'))
+  await api(null,{action:'solved',id},'',200,{cookie})
+  await api(null,{action:'rate',id,rating:5},'',200,{cookie})
+  const closed=(await page()).tickets[0]
+  assert.equal(closed.status,'Resolved')
+  assert.equal(closed.rating,5)
+})
+
+test('guest tickets cannot grant staff, order, attachment or cross-browser access',async t=>{
+  const {api,request,create,blobs}=suite(t)
+  const payload={action:'create',subject:'Delivery help',text:'My package is late.',human:true}
+  const blocked=async(body,q='',headers={})=>{
+    const r=await request(null,body,q,headers)
+    assert(r.status>=400&&r.status<500,'Expected rejection for '+body.action+', got '+r.status)
+  }
+  await blocked(payload,'',{origin:'https://other.example.test'})
+  await blocked(payload,'',{origin:''})
+  const r=await request(null,payload)
+  assert(r.ok)
+  const {id}=await r.json(),cookie=r.headers.get('set-cookie').split(';')[0]
+  const customerId=await create(customer,{order})
+  const deskResponse=await request(null,undefined,staff,{cookie})
+  if(deskResponse.ok){
+    const guestDesk=await deskResponse.json()
+    assert.equal(guestDesk.me,null)
+    assert(!guestDesk.members&&!guestDesk.events&&!guestDesk.providers&&!guestDesk.chat)
+    assert(!guestDesk.tickets.some(t=>t.id===customerId))
+  }else assert(deskResponse.status>=400&&deskResponse.status<500)
+  await blocked({...payload,order},'',{cookie})
+  await blocked({action:'message',id:customerId,text:'Please send details.'},'',{cookie})
+  await blocked({action:'message',id,text:'Cross-site request'},'',{cookie,origin:'https://other.example.test'})
+  await blocked({action:'message',id,text:'Wrong browser'})
+  await blocked({action:'member',email:owner.email,role:'Agent',name:'Test'},staff,{cookie})
+  await blocked({action:'update',id,status:'Resolved'},staff,{cookie})
+  await blocked({action:'backup'},staff,{cookie})
+  const form=new FormData()
+  form.set('data',JSON.stringify({action:'message',id,text:'Attachment'}))
+  form.set('file',new File(['%PDF-1.7\nSynthetic example'],'receipt.pdf',{type:'application/pdf'}))
+  await blocked(form,'',{cookie})
+  assert.equal(blobs.size,0)
+})
+
+test('guest intake is rate limited even when cookies are cleared',async t=>{
+  const {request}=suite(t)
+  const b={action:'create',human:true,subject:'Guest request',text:'Please help with delivery'}
+  const attempt=address=>request(null,b,'',{'cf-connecting-ip':address})
+  for(let i=0;i<20;i++)assert.equal((await attempt('192.0.2.41')).status,200)
+  assert.equal((await attempt('192.0.2.41')).status,429)
+  assert.equal((await attempt('192.0.2.42')).status,200)
+})

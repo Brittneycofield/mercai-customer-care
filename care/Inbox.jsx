@@ -52,6 +52,7 @@ export function Thread({t,data,act,close,open,demo}){
  <div className="spreadCC"><div className="row"><button className="btn" onClick={close}>All tickets</button><b>{t.id}</b><Tag v={t.status}/></div><button className="btn primary" onClick={()=>update({status:t.status==='Resolved'?'Open':'Resolved'})}><CheckCircle2 size={17}/>{t.status==='Resolved'?'Reopen':'Resolve ticket'}</button></div>
  <div className="threadCC"><div className="stack">
  <div className="box stack"><h2>{t.subject}</h2><div className="row"><Avatar name={t.name}/><b>{t.name}</b><small>{t.email} · {t.channel}</small></div>
+ {t.guest&&<small>Guest request · This browser has no verified account or purchase. Verify ownership before discussing private order details.</small>}
  <div className="messagesCC">{t.messages.map((m,i)=><div key={i} className={'msgCC '+m.kind}><div className="spreadCC"><b>{m.kind==='bot'?'MercAI':m.name}{m.kind==='note'?' · Internal note':''}</b><small>{date(m.at)}</small></div><p>{m.text}</p>{m.file&&!demo&&<a className="linkCC" href={'/api/care?tenant='+data.tenant.id+'&file='+m.file.id}><Paperclip size={16}/>{m.file.name}</a>}</div>)}</div>
  <form className="stack" onSubmit={send}><div className="row">{['Reply','Internal note'].map((v,i)=><button key={v} className={note===!!i?'linkCC':''} type="button" onClick={()=>N(!!i)}>{v}</button>)}</div>
  <textarea value={reply} onChange={e=>set(e.target.value)} required maxLength={3200} rows="4" placeholder={note?'Write a note for the team…':'Write your reply…'}/>
