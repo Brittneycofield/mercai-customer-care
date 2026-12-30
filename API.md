@@ -19,7 +19,7 @@ The default tenant is `marketplace`. The marketplace order reader limits results
 
 | Method and path | Result |
 | --- | --- |
-| GET /api/care | Viewer, tenant, published articles and any authorized orders and tickets. Guests receive public help only. |
+| GET /api/care | Viewer, tenant, published articles and any authorized orders and tickets. Guests see published help and the tickets associated with their browser cookie. |
 | GET /api/care?tenant=marketplace&mode=desk | Authorized desk view, including team and provider status. An enrolled account may receive a locked response before MFA verification. |
 | GET /api/care?tenant=marketplace&file=ID | Authorized attachment download. The referenced ticket and message must permit access. |
 | POST /api/care | Same-origin JSON action or multipart upload. |
@@ -27,6 +27,10 @@ The default tenant is `marketplace`. The marketplace order reader limits results
 | POST /api/care?tenant=marketplace&inbound | Signed gateway event for a configured host only. The local wrapper rejects this route. |
 
 Use `Content-Type: application/json` and a matching Origin on browser writes. For an upload, submit multipart form fields `data` containing JSON and `file` containing a JPEG, PNG, WebP or PDF up to 4 MiB. The service checks signatures and size. Add malware scanning and storage lifecycle controls before handling real uploads.
+
+### Guest requests
+
+The guest request form sends a same-origin JSON POST. On the first accepted request the server sets a Secure, HttpOnly, SameSite=Lax cookie named `__Host-care_guest`. Its proof expires after 30 days. Access is scoped by workspace and browser. No account is created. A guest can send text, see public replies, mark a request solved and leave a rating. Guests cannot attach files or retrieve account orders. Private notes and the live staff workspace stay protected. Use HTTPS for the cookie in deployment. The local in-memory store resets on restart.
 
 ### Example case
 
@@ -55,7 +59,7 @@ For ticket edits include the latest `id` and `rev` from the GET response. Refres
 
 | Action | Fields and meaning | Access |
 | --- | --- | --- |
-| create | text, optional subject, order, lang, human or file | Signed-in customer |
+| create | Guests submit subject, text and human=true. Account users may also link an order or upload a file. | Customer or guest |
 | message | id, rev, text or file. An agent may add note=true. Confirmed external sends require confirm=true and verified consent. | Customer on own ticket or desk staff |
 | solved, rate | id, rev and rating from 1 to 5 for rate | Ticket owner |
 | update | id, rev, status, priority, assignee, followup in epoch milliseconds, or request for approval | Staff |

@@ -23,10 +23,10 @@ Use [127.0.0.1:5173](http://127.0.0.1:5173/) on the same machine. The server req
 | View | What to try |
 | --- | --- |
 | [Workspace demo](http://127.0.0.1:5173/care?view=demo) | Explore simulated conversations, inspect trends, then run a training batch. |
-| [Customer portal](http://127.0.0.1:5173/care) | Search public help. Start with a test identity to create and track requests. |
+| [Customer portal](http://127.0.0.1:5173/care) | Search public help, chat with MercAI and submit a guest request. Use the same browser to read replies. |
 | [Staff desk](http://127.0.0.1:5173/care?view=desk) | Start with the owner identity to inspect local tickets and administration. |
 
-The default identity is a guest. To test authenticated workflows, restart with a process-level identity. Choose `customer` or `owner`.
+The default identity is a guest. Guest conversations can be accessed on this browser for up to 30 days using a secure cookie. Clearing cookies removes access. Guest chat stays in the tab unless the visitor sends a request. Account orders, uploads and staff functions remain protected. To test authenticated workflows, restart with a process-level identity. Choose `customer` or `owner`.
 
 **macOS or Linux**
 
@@ -80,7 +80,7 @@ flowchart TD
 | Team | Per-workspace members, shifts, availability, chat and supervisor scoring | Local role selection is for tests. Hosted integrations must authenticate users separately. |
 | Commerce | Linked order reads and ten provider lookup adapters | No production credentials, continuous synchronization or payment execution. |
 | Controls | Role checks, optional authenticator setup, revision checks, events and selective recovery | Local file storage is temporary. Hosted deployments need transport and storage protection, retention controls and tested backups. |
-| Interface | Responsive views, themes and navigation | Marketplace navigation and hosted sign-in links lead to the local guide. |
+| Interface | Responsive views, themes and navigation | Marketplace navigation leads to a local guide. No ChatGPT sign-in button is shown in Customer Care. |
 | Engineering | Node tests, development API adapter, Vite build and technical notes | The development server is only for local use. |
 | Training | Synthetic batches up to 10,000 cases, error inspection, CSV, guided practice | Synthetic scores and self-assessments cannot establish real customer satisfaction. |
 
