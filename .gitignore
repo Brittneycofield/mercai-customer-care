@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+.dev.vars*
+*.pem
+*.key
+*.sqlite*
+*.db
+.wrangler/
+.vite/
+.DS_Store
+*.log
